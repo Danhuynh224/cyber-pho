@@ -192,7 +192,7 @@ const set=(f,s)=>{f.state=s;f.t=0;f.move=null;if(f.mname==='open')f.mname='';f.g
 const invuln=f=>f.state==='down'||f.state==='getup'||f.state==='win'||f.dead||f.gone||(f.state==='dash'&&f.t>=1&&f.t<=9)||(f.state==='special'&&(f.phase===0||f.id==='vy'&&f.phase===1));
 function startMove(f,name){set(f,'attack');f.move=f.c.moves[name];f.mname=name;f.hit=false;f.touched=false;f.full=false;f.wait=0;f.shut=false;f.ran=0;f.atk++}
 function read(f,inp){for(const k of KEYS){if(inp[k]&&!f.prev[k]){f.buf[k]=9;if(k==='guard'){f.parry=f.sinceGuard>22?PARRY:0;f.sinceGuard=0}
-   if(k==='left'||k==='right'){const d=k==='left'?-1:1;if(f.tap===d&&f.tapT<14){f.buf.dash=7;f.dashDir=d;f.tapT=99}else{f.tap=d;f.tapT=0}}
+   if((k==='left'||k==='right')&&!(inp.bend&&inp.up)){const d=k==='left'?-1:1;if(f.tap===d&&f.tapT<14){f.buf.dash=7;f.dashDir=d;f.tapT=99}else{f.tap=d;f.tapT=0}}
    if(k==='dash')f.dashDir=(inp.right?1:0)-(inp.left?1:0)||f.face}f.prev[k]=inp[k]}f.inp={...inp}}
 const take=(f,k)=>{if(f.buf[k]>0){f.buf[k]=0;return true}return false};
 
@@ -216,7 +216,8 @@ function act(g,i){const f=g.f[i],o=g.f[1-i],n=f.inp;f.t++;
   if(dir){if(f.state!=='walk')set(f,'walk');f.vx=(dir===f.face?dir*f.c.walk:dir*f.c.back)*(f.mire>0?SHOT.puddle.slow:1);return}
   if(f.state!=='idle')set(f,'idle');f.vx=0;return}
  switch(f.state){
- case'jump':if(take(f,'heavy')||take(f,'light'))startMove(f,'air');break;
+ case'jump':if(n.bend&&dir&&!f.vx&&f.t<=10)f.vx=dir*f.c.walk*1.35; // a thumb rarely reaches up and sideways in the same frame
+  if(take(f,'heavy')||take(f,'light'))startMove(f,'air');break;
  case'dash':if(f.t<11)f.vx=f.dashDir*f.c.dash*(1-f.t/22);else f.vx*=.6;if(f.t>=16)set(f,'idle');break;
  case'attack':{const m=f.move;
   if(m.charge&&f.t===12&&n.heavy&&f.charge<m.charge){f.charge++;f.t--;if(f.charge===m.charge){f.full=true;g.ev.push({k:'full',i})}break}
@@ -811,14 +812,19 @@ const phone=matchMedia('(hover:none) and (pointer:coarse)').matches;
 const APP=document.querySelector('#app'),PADS=[...document.querySelectorAll('#pads [data-key]')],STICK=document.querySelector('#stick'),NUB=document.querySelector('#nub');
 const upright=()=>TOUCH.on&&innerHeight>innerWidth;
 function spot(x,y){return upright()?[y,innerWidth-x]:[x,y]}
-// pure part, tested on its own: stick offset in units of its radius -> directions; `was` keeps a direction until the stick is clearly let go
-function stickDirs(x,y,was={}){const h=was.left||was.right?.26:.38,u=was.up?.42:.56,d=was.down?.42:.56;return{left:x<-h,right:x>h,up:y<-u,down:y>d}}
+// pure part, tested on its own: stick offset in units of its radius -> directions. Eight equal slices, the same short pull for each;
+// `was` holds the present slice a few degrees longer, so a thumb resting on a border does not flicker
+const SLICE=[['right'],['right','up'],['up'],['left','up'],['left'],['left','down'],['down'],['right','down']];
+function stickDirs(x,y,was={}){const o={left:false,right:false,up:false,down:false},cur=SLICE.findIndex(s=>['left','right','up','down'].every(k=>!!was[k]===s.includes(k)));
+ if(Math.hypot(x,y)<(cur<0?.27:.19))return o;const a=(Math.atan2(-y,x)*4/Math.PI+8)%8;let n=Math.round(a)%8;
+ if(cur>=0){const off=Math.abs((a-cur+12)%8-4);if(off<.5+7/45)n=cur}
+ for(const k of SLICE[n])o[k]=true;return o}
 // nearest button whose reach covers the finger; reach is a little wider than the drawing
 function nearest(x,y,list,slack=1.35){let best=null,bd=1/0;for(const b of list){const q=Math.hypot(x-b.x,y-b.y)/b.r;if(q<slack&&q<bd){bd=q;best=b}}return best}
 function pads(){return PADS.map(el=>{const r=el.getBoundingClientRect(),[x,y]=spot(r.left+r.width/2,r.top+r.height/2);return{el,x,y,r:r.width/2,key:'touch:'+el.dataset.key}})}
 function press(b,on){b.el.classList.toggle('down',on);if(on){held.add(b.key);tapped.add(b.key)}else held.delete(b.key)}
 function steer(s){const R=s.r;let x=s.x-s.ox,y=s.y-s.oy;const d=Math.hypot(x,y);
- if(d>R*1.15){const k=1-R*1.15/d;s.ox+=x*k;s.oy+=y*k;x=s.x-s.ox;y=s.y-s.oy} // the base follows a finger that runs away
+ if(d>R*.95){const k=1-R*.95/d;s.ox+=x*k;s.oy+=y*k;x=s.x-s.ox;y=s.y-s.oy} // the base follows a finger that runs away
  const n=stickDirs(x/R,y/R,s.dirs);for(const k in n)if(n[k]!==!!s.dirs[k]){if(n[k]){held.add('touch:'+k);tapped.add('touch:'+k)}else held.delete('touch:'+k)}s.dirs=n;
  STICK.style.left=s.ox+'px';STICK.style.top=s.oy+'px';const c=Math.min(1,R*.7/(Math.hypot(x,y)||1));NUB.style.transform=`translate(${x*c}px,${y*c}px)`}
 function letGo(){for(const f of TOUCH.fingers.values())if(f.b)press(f.b,false);TOUCH.fingers.clear();TOUCH.stick=null;STICK.style.left=STICK.style.top=NUB.style.transform='';STICK.classList.remove('live');for(const k of['left','right','up','down'])held.delete('touch:'+k)}
@@ -843,6 +849,8 @@ addEventListener('touchend',()=>SND.init());
 let ocShown=-1;function padGlow(g){if(!TOUCH.on)return;const v=Math.min(100,Math.floor(g.f[0].oc/4)*4);if(v===ocShown)return;ocShown=v;const el=PADS.find(p=>p.dataset.key==='special');el.style.setProperty('--oc',v+'%');el.classList.toggle('ready',v>=100)}
 const canFull=()=>document.documentElement.requestFullscreen;
 async function goFull(){try{await document.documentElement.requestFullscreen({navigationUI:'hide'});await window.screen.orientation?.lock?.('landscape')}catch{}}
+// what the stick adds to player 1's keys: `bend` lets a jump just begun still lean sideways, and a stick kept up jumps again on landing
+function stickInput(o,f){if(!TOUCH.on)return;o.bend=true;if(TOUCH.stick&&o.up&&f.prev.up&&!f.y&&/^(idle|walk|crouch)$/.test(f.state)&&!f.buf.up)o.up=false}
 
 /* Keys, menus and the clock. */
 const $=q=>document.querySelector(q),canvas=$('#game'),ctx=canvas.getContext('2d');
@@ -861,7 +869,7 @@ const drop=()=>{held.clear();tapped.clear();letGo()};
 document.addEventListener('visibilitychange',()=>{if(document.hidden){if(screen==='fight'&&game&&game.phase!=='done')pause(true);SND.ctx?.suspend()}else SND.ctx?.resume()});
 addEventListener('blur',()=>{drop();if(screen==='fight'&&game&&game.phase!=='done')pause(true)});
 function pad(i,o){const p=navigator.getGamepads?.()[i];if(!p)return;const b=n=>p.buttons[n]?.pressed;if(p.axes[0]<-.5||b(14))o.left=true;if(p.axes[0]>.5||b(15))o.right=true;if(p.axes[1]<-.6||b(12))o.up=true;if(p.axes[1]>.6||b(13))o.down=true;if(b(2))o.light=true;if(b(3))o.heavy=true;if(b(4)||b(6))o.guard=true;if(b(5)||b(1))o.special=true;if(b(0)||b(7))o.dash=true}
-function input(i){const o=noKeys();for(const k of KEYS)o[k]=MAP[i][k].some(c=>held.has(c)||tapped.has(c));pad(i,o);return o}
+function input(i){const o=noKeys();for(const k of KEYS)o[k]=MAP[i][k].some(c=>held.has(c)||tapped.has(c));pad(i,o);if(!i&&game)stickInput(o,game.f[0]);return o}
 function tick(){const a=input(0),b=input(1);tapped.clear();step(game,a,b);if(screen!=='fight')R_.banner=null;if(game.slow>0)game.slow--;
  if(game.ev.length){const m=game.ev.find(e=>e.k==='match');onEvents(game);if(TOUCH.on&&screen==='fight'&&game.ev.some(e=>e.k==='hit'&&e.i===1))navigator.vibrate?.(28);if(m)setTimeout(result,500)}}
 // a machine that cannot keep 50 frames a second gets half the rain, calmer puddles and a smaller picture
