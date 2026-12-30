@@ -216,7 +216,7 @@ function act(g,i){const f=g.f[i],o=g.f[1-i],n=f.inp;f.t++;
   if(dir){if(f.state!=='walk')set(f,'walk');f.vx=(dir===f.face?dir*f.c.walk:dir*f.c.back)*(f.mire>0?SHOT.puddle.slow:1);return}
   if(f.state!=='idle')set(f,'idle');f.vx=0;return}
  switch(f.state){
- case'jump':if(n.bend&&dir&&!f.vx&&f.t<=10)f.vx=dir*f.c.walk*1.35; // a thumb rarely reaches up and sideways in the same frame
+ case'jump':if(n.bend&&dir&&!f.vx&&f.t<=14)f.vx=dir*f.c.walk*1.35; // `bend` marks a person: two keys, or a thumb, rarely land in the same frame
   if(take(f,'heavy')||take(f,'light'))startMove(f,'air');break;
  case'dash':if(f.t<11)f.vx=f.dashDir*f.c.dash*(1-f.t/22);else f.vx*=.6;if(f.t>=16)set(f,'idle');break;
  case'attack':{const m=f.move;
@@ -849,8 +849,8 @@ addEventListener('touchend',()=>SND.init());
 let ocShown=-1;function padGlow(g){if(!TOUCH.on)return;const v=Math.min(100,Math.floor(g.f[0].oc/4)*4);if(v===ocShown)return;ocShown=v;const el=PADS.find(p=>p.dataset.key==='special');el.style.setProperty('--oc',v+'%');el.classList.toggle('ready',v>=100)}
 const canFull=()=>document.documentElement.requestFullscreen;
 async function goFull(){try{await document.documentElement.requestFullscreen({navigationUI:'hide'});await window.screen.orientation?.lock?.('landscape')}catch{}}
-// what the stick adds to player 1's keys: `bend` lets a jump just begun still lean sideways, and a stick kept up jumps again on landing
-function stickInput(o,f){if(!TOUCH.on)return;o.bend=true;if(TOUCH.stick&&o.up&&f.prev.up&&!f.y&&/^(idle|walk|crouch)$/.test(f.state)&&!f.buf.up)o.up=false}
+// a stick kept up jumps again on landing
+function stickInput(o,f){if(TOUCH.stick&&o.up&&f.prev.up&&!f.y&&/^(idle|walk|crouch)$/.test(f.state)&&!f.buf.up)o.up=false}
 
 /* Keys, menus and the clock. */
 const $=q=>document.querySelector(q),canvas=$('#game'),ctx=canvas.getContext('2d');
@@ -869,7 +869,7 @@ const drop=()=>{held.clear();tapped.clear();letGo()};
 document.addEventListener('visibilitychange',()=>{if(document.hidden){if(screen==='fight'&&game&&game.phase!=='done')pause(true);SND.ctx?.suspend()}else SND.ctx?.resume()});
 addEventListener('blur',()=>{drop();if(screen==='fight'&&game&&game.phase!=='done')pause(true)});
 function pad(i,o){const p=navigator.getGamepads?.()[i];if(!p)return;const b=n=>p.buttons[n]?.pressed;if(p.axes[0]<-.5||b(14))o.left=true;if(p.axes[0]>.5||b(15))o.right=true;if(p.axes[1]<-.6||b(12))o.up=true;if(p.axes[1]>.6||b(13))o.down=true;if(b(2))o.light=true;if(b(3))o.heavy=true;if(b(4)||b(6))o.guard=true;if(b(5)||b(1))o.special=true;if(b(0)||b(7))o.dash=true}
-function input(i){const o=noKeys();for(const k of KEYS)o[k]=MAP[i][k].some(c=>held.has(c)||tapped.has(c));pad(i,o);if(!i&&game)stickInput(o,game.f[0]);return o}
+function input(i){const o=noKeys();for(const k of KEYS)o[k]=MAP[i][k].some(c=>held.has(c)||tapped.has(c));pad(i,o);o.bend=true;if(!i&&game)stickInput(o,game.f[0]);return o}
 function tick(){const a=input(0),b=input(1);tapped.clear();step(game,a,b);if(screen!=='fight')R_.banner=null;if(game.slow>0)game.slow--;
  if(game.ev.length){const m=game.ev.find(e=>e.k==='match');onEvents(game);if(TOUCH.on&&screen==='fight'&&game.ev.some(e=>e.k==='hit'&&e.i===1))navigator.vibrate?.(28);if(m)setTimeout(result,500)}}
 // a machine that cannot keep 50 frames a second gets half the rain, calmer puddles and a smaller picture
